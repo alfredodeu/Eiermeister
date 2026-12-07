@@ -953,9 +953,13 @@ let method   = 'einlegen';
 let coldStartAt     = null;
 let stopwatchTicker = null;
 const FIRE_REPEAT_MS = 2500;
-let syncFinish = localStorage.getItem('em_sync') === '1';
+// Speicher kann gesperrt sein (Safari „Alle Cookies blockieren") → dann nur Sitzung
+function lsGet(k)    { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function lsDel(k)    { try { localStorage.removeItem(k); } catch (e) {} }
+let syncFinish = lsGet('em_sync') === '1';
 // Persönlicher Korrekturfaktor aus „zu weich / zu hart"-Rückmeldungen (±15 %)
-let timeCorr = clamp(parseFloat(localStorage.getItem('em_corr')) || 1, 0.85, 1.15);
+let timeCorr = clamp(parseFloat(lsGet('em_corr')) || 1, 0.85, 1.15);
 
 // EU-Gewichtsklassen, jeweils Klassenmitte (S <53, M 53–63, L 63–73, XL ≥73 g)
 const SIZE_PRESETS = [
@@ -969,7 +973,7 @@ const SIZE_PRESETS = [
 const CARD_LONG_MM  = 85.6;   // ISO/IEC 7810 ID-1 Langseite
 const CARD_SHORT_MM = 53.98;  // ISO/IEC 7810 ID-1 Kurzseite
 let measureEggId = null;
-let pxPerMm  = parseFloat(localStorage.getItem('em_pxPerMm')) || 0;
+let pxPerMm  = parseFloat(lsGet('em_pxPerMm')) || 0;
 let measArea = { w: 0, h: 0 };
 let calPx    = 0;   // aktuelle Karten-Langseite in CSS-px
 let measL    = 55;  // aktuell eingestellte Ei-Länge in mm
@@ -1005,7 +1009,7 @@ function loadEggs() {
 function saveEggs() {
   try { localStorage.setItem('em_eggs', JSON.stringify(eggs)); } catch (e) {}
 }
-function manualAlt() { return localStorage.getItem('em_alt') !== null; }
+function manualAlt() { return lsGet('em_alt') !== null; }
 
 // Laufende Kochung sichern, damit Neuladen / iOS-Tab-Kill sie nicht verliert
 function saveSession() {
@@ -1030,7 +1034,7 @@ function restoreSession() {
     // Verwerfen, wenn alles gestoppt ist oder das letzte Ei seit > 1 h fertig ist
     const lastEnd = Math.max(...s.timers.map(t => t.started + t.total * 1000));
     if (s.timers.every(t => t.stopped) || Date.now() - lastEnd > 3600e3) {
-      localStorage.removeItem(SESSION_KEY); return false;
+      lsDel(SESSION_KEY); return false;
     }
     timers = s.timers.map(t => ({
       egg: t.egg, total: t.total, started: t.started,
@@ -1049,7 +1053,7 @@ function restoreSession() {
     toast('Kaltstart wiederhergestellt', 'info');
     return true;
   }
-  localStorage.removeItem(SESSION_KEY);
+  lsDel(SESSION_KEY);
   return false;
 }
 
@@ -1304,7 +1308,7 @@ function setSize(id, k) {
 
 function setSync(on) {
   syncFinish = on;
-  localStorage.setItem('em_sync', on ? '1' : '0');
+  lsSet('em_sync', on ? '1' : '0');
 }
 function updateSyncRow() {
   const show = method === 'einlegen' && eggs.length > 1;
@@ -1320,7 +1324,7 @@ function updateCorrNote() {
 }
 function setCorr(v) {
   timeCorr = clamp(Math.round(v * 100) / 100, 0.85, 1.15);
-  localStorage.setItem('em_corr', String(timeCorr));
+  lsSet('em_corr', String(timeCorr));
   updateCorrNote();
   refreshPreviews();
 }
@@ -1385,7 +1389,7 @@ function releaseWakeLock() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     ensureAudioCtx();
-    if (timers.length > 0 && !wakeLock) requestWakeLock();
+    if ((timers.length > 0 || coldStartAt) && !wakeLock) requestWakeLock();
   }
 });
 
@@ -1760,7 +1764,7 @@ function saveAlt() {
   const raw = document.getElementById('modal-input').value.trim();
   if (raw === '') {
     // Leeres Feld → Handeingabe verwerfen, wieder per GPS
-    localStorage.removeItem('em_alt');
+    lsDel('em_alt');
     document.getElementById('alt-dot').classList.add('loading');
     document.getElementById('alt-txt').textContent = 'wird ermittelt…';
     closeModal();
@@ -1769,7 +1773,7 @@ function saveAlt() {
   }
   const v = parseInt(raw, 10);
   if (!isNaN(v) && v >= 0 && v <= 5000) {
-    localStorage.setItem('em_alt', String(v));
+    lsSet('em_alt', String(v));
     setAlt(v, false);
     closeModal();
   }
@@ -1786,7 +1790,7 @@ function openMeasure(id) {
   // Layout abwarten, dann Fläche vermessen
   requestAnimationFrame(() => {
     measLayout();
-    pxPerMm = parseFloat(localStorage.getItem('em_pxPerMm')) || 0;
+    pxPerMm = parseFloat(lsGet('em_pxPerMm')) || pxPerMm;
     if (pxPerMm > 0) showEggPanel(); else showCalPanel();
   });
 }
@@ -1842,11 +1846,11 @@ function drawCal() {
 function saveCalibration() {
   if (!(calPx > 0)) return;
   pxPerMm = calPx / CARD_LONG_MM;
-  localStorage.setItem('em_pxPerMm', String(pxPerMm));
+  lsSet('em_pxPerMm', String(pxPerMm));
   showEggPanel();
 }
 function recalibrate() {
-  localStorage.removeItem('em_pxPerMm');
+  lsDel('em_pxPerMm');
   pxPerMm = 0;
   showCalPanel();
 }
@@ -1938,7 +1942,7 @@ function toast(msg, type='info') {
 renderEggs();
 setMethod('einlegen');
 updateCorrNote();
-const savedAlt = parseInt(localStorage.getItem('em_alt'), 10);
+const savedAlt = parseInt(lsGet('em_alt'), 10);
 if (!isNaN(savedAlt)) setAlt(savedAlt, false); else fetchGPS();
 restoreSession();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});

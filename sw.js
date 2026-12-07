@@ -8,7 +8,8 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys =>
-    Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+    // Nur eigene Caches: unter github.io teilen sich alle Pages-Projekte den Speicher
+    Promise.all(keys.filter(k => k.startsWith('eiermeister-') && k !== CACHE).map(k => caches.delete(k)))
   ));
   self.clients.claim();
 });
@@ -22,6 +23,11 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       fetch(req)
         .then(res => {
+          if (!res.ok) {
+            return caches.match(req)
+              .then(c => c || caches.match('./index.html'))
+              .then(c => c || res);
+          }
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
           return res;

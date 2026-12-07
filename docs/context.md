@@ -1,22 +1,30 @@
 # Projektkontext
 
-## Zweck
-Diese Datei enthält langfristigen Projektkontext, Architekturüberblick, relevante Systeme und wichtige Hintergründe. Sie ist für Informationen gedacht, die häufig gebraucht werden, aber nicht in jeder Session vollständig im Hauptprompt stehen sollen.
+## Projekt
+- **Eiermeister**: Eieruhr als PWA. Berechnet die Kochzeit je Ei aus Größe (Länge/Breite oder Gewicht), Härtegrad, Starttemperatur und Höhe über NN. Zwei Methoden: „Einlegen" (Ei in kochendes Wasser) und „Kaltstart" (Ei ins kalte Wasser, Stoppuhr bis zum Kochen, Restzeit wird daraus berechnet).
+- Hauptnutzung: iPhone, als Home-Bildschirm-App installiert.
 
-## Eintragen
-- Projektziel und fachlicher Zweck.
-- Betroffene Systeme, Dienste, APIs und Laufzeitumgebungen.
-- Relevante Verzeichnisstruktur.
-- Wichtige Abhängigkeiten.
-- Betriebsgrenzen, z. B. produktive Umgebung, sensible Systeme, erlaubte Zugriffe.
+## Aufbau
+- `index.html`: komplette App in einer Datei (HTML, CSS, JS), keine Abhängigkeiten, kein Build.
+  - Kochzeit: `cookSec()` mit `targetTemp()` und persönlichem Faktor `timeCorr`, Kaltstart-Restzeit: `coldStartRemaining()`.
+  - Alarm: `onDone()` → `playBeepBurst()` (Web Audio, Square-Welle) + `fireTimer()` wiederholt alle `FIRE_REPEAT_MS`, danach `notify()` über den Service Worker. iOS-Audio-Details siehe `docs/decisions.md`.
+  - Speicher: alle `localStorage`-Zugriffe über `lsGet`/`lsSet`/`lsDel` oder in `try/catch`. Schlüssel siehe `docs/decisions.md`.
+  - Höhe: GPS → `api.open-meteo.com/v1/elevation`, sonst manuelle Eingabe.
+  - Ei-Vermessung per Karten-Kalibrierung, siehe `docs/decisions.md`.
+- `sw.js`: Service Worker. HTML network-first mit Cache-Fallback (nur `res.ok` wird gespeichert), übrige Dateien cache-first. Cache-Name `eiermeister-vN`.
+- `manifest.json`, `icon.svg`: PWA-Metadaten.
 
-## Beispielstruktur
-- Projekt: [Name]
-- Ziel: [Kurzbeschreibung]
-- Stack: [Python, PowerShell, Bash, APIs, Datenbanken]
-- Wichtige Pfade: [z. B. src/, scripts/, tests/, docs/]
-- Kritische Komponenten: [z. B. Auth, DB, Tenant, Automationen]
-- Nicht anfassen ohne Freigabe: [z. B. produktive Jobs, Deployment, Mandantenkonfiguration]
+## Hosting und Start
+- Live: GitHub Pages, https://alfredodeu.github.io/Eiermeister/ (Repo `alfredodeu/Eiermeister`, Branch `main`). Push auf `main` deployt nach 1–2 Minuten.
+- Es wird von mehreren Rechnern/Sitzungen aus gearbeitet: vor jeder Änderung `git pull`.
+- Lokal: `.claude/launch.json` (Python `http.server`, Port 8082) oder `start.bat` (Port 8081).
 
-## Nutzung
-Vor einer Aufgabe nur lesen, wenn Hintergrund, Architektur oder Systemgrenzen relevant sind.
+## Wichtige Randbedingungen
+- Unter `alfredodeu.github.io` teilen sich alle Pages-Projekte denselben Origin, also auch Cache-Speicher und `localStorage`. Der Service Worker darf nur Caches mit Präfix `eiermeister-` anfassen, `localStorage`-Schlüssel haben das Präfix `em_`.
+- Browser-APIs können auf dem iPhone fehlen oder werfen (Notification-Konstruktor, `localStorage` bei gesperrten Cookies, Wake Lock). Aufrufe absichern; der Alarm darf nie davon abhängen.
+- Ohne Speicher gelten Einstellungen, Kalibrierung und laufende Kochung nur für die aktuelle Sitzung.
+- Datenschutz: Die GPS-Koordinaten gehen derzeit ungerundet an open-meteo.com.
+
+## Prüfen
+- Keine automatisierten Tests. Prüfung im Browser-Preview, Fehlerfälle per JS simulieren (z. B. `window.Notification` werfen lassen, `localStorage` in einem iframe sperren).
+- Danach Test auf dem iPhone: Alarm hörbar und wiederholt, Kaltstart mit App-Wechsel, Offline-Start.
