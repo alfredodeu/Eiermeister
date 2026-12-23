@@ -576,7 +576,7 @@
       background: rgba(255,255,255,0.06); color: var(--em-text);
       font-size: 15px; line-height: 1; cursor: pointer;
     }
-    .meas-title { font-size: 17px; font-weight: 700; padding-right: 40px; }
+    .meas-title { font-size: 17px; font-weight: 700; padding-right: 40px; margin-bottom: 10px; }
     .meas-hint { font-size: 12px; line-height: 1.45; color: var(--em-text-muted); }
     .meas-hint b { color: var(--em-text); font-weight: 700; }
     .meas-read { font-size: 21px; font-weight: 800; color: var(--em-accent-1); }
@@ -795,7 +795,7 @@
     <div class="modal-title">📍 Höhe über Meer</div>
     <input class="modal-input" id="modal-input" type="number"
            min="0" max="5000" placeholder="z.B. 340">
-    <p class="modal-note">Meter ü. NN — beeinflusst den Siedepunkt des Wassers.<br>Feld leeren = wieder per GPS ermitteln.</p>
+    <p class="modal-note">Meter ü. NN — beeinflusst den Siedepunkt des Wassers.<br>Feld leeren = wieder per GPS ermitteln (mit aktuellem Luftdruck).</p>
     <div class="modal-row">
       <button class="btn-cancel" onclick="closeModal()">Abbrechen</button>
       <button class="btn-ok"     onclick="saveAlt()">Übernehmen</button>
@@ -832,8 +832,9 @@
     <div id="meas-egg" class="hidden">
       <div class="meas-title">🥚 Ei vermessen</div>
       <div class="meas-hint">
-        Leg das Ei <b>unten links in die Ecke</b> (Spitze nach oben). Stell Länge &amp;
-        Breite so ein, bis der <b>Innenrand</b> der Linie das Ei gerade berührt.
+        Leg das Ei in den <b>Umriss</b> (Spitze nach oben). Schau mit <b>einem Auge</b>
+        senkrecht von oben, <b>30 cm</b> Abstand (= A4-Blatt lang). Stell ein, bis die
+        Linie das Ei rundum berührt.
       </div>
       <div class="meas-read"><span id="egg-read">55 × 45 mm</span></div>
       <div class="meas-lbl"><span>↕ Länge</span><span id="egg-l-val">55 mm</span></div>
@@ -847,15 +848,37 @@
       <div class="fine-row">
         <button type="button" class="fine-btn" aria-label="Breite −0,5 mm" onclick="nudge('egg-b-slider',-0.5)">−</button>
         <input type="range" class="hardness-slider" id="egg-b-slider" aria-label="Ei-Breite"
-               min="35" max="58" step="0.5" value="45" oninput="onEggMeasSlider()">
+               min="35" max="58" step="0.1" value="45" oninput="onEggMeasSlider()">
         <button type="button" class="fine-btn" aria-label="Breite +0,5 mm" onclick="nudge('egg-b-slider',0.5)">+</button>
       </div>
-      <button class="btn-ok" style="width:100%;margin-top:10px" onclick="applyMeasure()">Übernehmen</button>
+      <button type="button" class="btn-cancel" style="width:100%;margin-top:10px" onclick="showStripPanel()">📏 Breite genauer: Papierstreifen</button>
+      <button class="btn-ok" style="width:100%;margin-top:8px" onclick="applyMeasure()">Übernehmen</button>
       <button type="button" onclick="recalibrate()"
         style="width:100%;margin-top:8px;padding:8px;background:none;border:none;
                color:var(--em-text-muted);font-size:12px;font-family:inherit;cursor:pointer;">
-        Neu kalibrieren
+        Kalibrierung mit Karte prüfen
       </button>
+    </div>
+
+    <!-- Optional: Umfang per Papierstreifen → Breite -->
+    <div id="meas-strip" class="hidden">
+      <div class="meas-title">📏 Umfang messen</div>
+      <div class="meas-hint">
+        Papierstreifen straff um die <b>dickste Stelle</b> legen und markieren, wo er sich
+        trifft. Dort abschneiden, <b>einmal mittig falten</b> und mit dem Falz auf die
+        untere Linie legen. Obere Linie ans Streifenende schieben.
+      </div>
+      <div class="meas-read"><span id="strip-read"></span></div>
+      <div class="fine-row">
+        <button type="button" class="fine-btn" aria-label="Streifen −0,2 mm" onclick="nudge('strip-slider',-0.2)">−</button>
+        <input type="range" class="hardness-slider" id="strip-slider" aria-label="Länge des gefalteten Streifens"
+               min="55" max="91" step="0.1" value="70" oninput="onStripSlider()">
+        <button type="button" class="fine-btn" aria-label="Streifen +0,2 mm" onclick="nudge('strip-slider',0.2)">+</button>
+      </div>
+      <div class="meas-row">
+        <button class="btn-cancel" onclick="showEggPanel()">Zurück</button>
+        <button class="btn-ok" onclick="applyStrip()">Breite übernehmen</button>
+      </div>
     </div>
   </div>
 </div>
@@ -871,7 +894,11 @@ function eggMass(Lmm, Bmm) {
   const vol = (4/3) * Math.PI * a * b * b;
   return vol * 1.032e-3;
 }
-function boilingPoint(altM) { return 100 - altM / 294; }
+// Siedepunkt aus aktuellem Luftdruck (Antoine-Gleichung), sonst aus der Höhe
+function boilingPoint(altM) {
+  if (pressureHpa) return 1730.63 / (8.07131 - Math.log10(pressureHpa * 0.750062)) - 233.426;
+  return 100 - altM / 294;
+}
 // Praxis-kalibriert (M-Ei aus Kühlschrank ≈ 5:50 / 7:20 / 10:05 min); die
 // Williams-Laborwerte 62/71/82 °C ignorieren Wasserabkühlung & Schale → zu kurz.
 function targetTemp(h) {
@@ -944,6 +971,10 @@ function hardLabel(h) {
 // STATE
 // ═══════════════════════════════════════
 let altitude = 100;
+let altAuto     = false;  // Höhe stammt aus GPS
+let pressureHpa = null;   // Luftdruck am Standort; null → Siedepunkt aus Höhe
+let pressureAt  = 0;
+let lastCoords  = null;
 let eggs     = loadEggs();
 let timers   = [];
 let ticker   = null;
@@ -973,7 +1004,8 @@ const SIZE_PRESETS = [
 const CARD_LONG_MM  = 85.6;   // ISO/IEC 7810 ID-1 Langseite
 const CARD_SHORT_MM = 53.98;  // ISO/IEC 7810 ID-1 Kurzseite
 let measureEggId = null;
-let pxPerMm  = parseFloat(lsGet('em_pxPerMm')) || 0;
+const EYE_MM = 300;           // vorgegebener Augenabstand beim Vermessen
+let pxPerMm  = resolvePxPerMm();
 let measArea = { w: 0, h: 0 };
 let calPx    = 0;   // aktuelle Karten-Langseite in CSS-px
 let measL    = 55;  // aktuell eingestellte Ei-Länge in mm
@@ -1065,6 +1097,8 @@ function fetchGPS() {
   navigator.geolocation.getCurrentPosition(
     pos => {
       if (manualAlt()) return;
+      lastCoords = pos.coords;
+      fetchPressure();
       fetch(`https://api.open-meteo.com/v1/elevation?latitude=${pos.coords.latitude}&longitude=${pos.coords.longitude}`)
         .then(r => r.json())
         .then(data => {
@@ -1081,10 +1115,35 @@ function fetchGPS() {
 }
 function setAlt(m, auto) {
   altitude = m;
+  altAuto = auto;
   document.getElementById('alt-dot').classList.remove('loading');
-  document.getElementById('alt-txt').textContent = `${m} m${auto ? ' (GPS)' : ''}`;
+  updateAltTxt();
   refreshPreviews();
 }
+function updateAltTxt() {
+  document.getElementById('alt-txt').textContent = pressureHpa
+    ? `${altAuto ? altitude + ' m · ' : ''}${Math.round(pressureHpa)} hPa`
+    : `${altitude} m${altAuto ? ' (GPS)' : ''}`;
+}
+// Luftdruck auf Standorthöhe (nicht auf Meereshöhe umgerechnet). Fehler sind
+// unkritisch: dann bleibt es beim Siedepunkt aus der Höhe.
+function fetchPressure() {
+  if (!lastCoords || manualAlt()) return;
+  fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lastCoords.latitude}&longitude=${lastCoords.longitude}&current=surface_pressure`)
+    .then(r => r.json())
+    .then(data => {
+      const p = data?.current?.surface_pressure;
+      if (manualAlt() || !(p > 500 && p < 1100)) return;
+      pressureHpa = p;
+      pressureAt = Date.now();
+      updateAltTxt();
+      refreshPreviews();
+    })
+    .catch(() => {});
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - pressureAt > 3600e3) fetchPressure();
+});
 
 // ═══════════════════════════════════════
 // VISUELLES EI
@@ -1774,6 +1833,7 @@ function saveAlt() {
   const v = parseInt(raw, 10);
   if (!isNaN(v) && v >= 0 && v <= 5000) {
     lsSet('em_alt', String(v));
+    pressureHpa = null;   // Handeingabe hat Vorrang
     setAlt(v, false);
     closeModal();
   }
@@ -1782,6 +1842,27 @@ function saveAlt() {
 // ═══════════════════════════════════════
 // EI AUF DISPLAY LEGEN & MESSEN
 // ═══════════════════════════════════════
+// iPhone 16/17 Pro Max: 440 × 956 pt, 460 ppi bei 3 px/pt. Mit „Größerer Text"
+// (Display-Zoom) meldet iOS andere Maße → dann gilt die Karten-Kalibrierung.
+function knownPxPerMm() {
+  const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height);
+  return /iPhone/.test(navigator.userAgent) && w === 440 && h === 956 && window.devicePixelRatio === 3
+    ? 460 / 3 / 25.4 : 0;
+}
+function resolvePxPerMm() {
+  const stored = parseFloat(lsGet('em_pxPerMm')) || 0;
+  const known  = knownPxPerMm();
+  // Alte Karten-Werte sind ungenauer als die Gerätedaten; nur bewusst abweichende gelten
+  return known && lsGet('em_pxManual') !== '1' ? known : stored;
+}
+// Das Ei liegt auf dem Glas, sein Rand aber B/2 darüber: aus Abstand D wirkt es
+// in Länge und Breite um 1/√(1 − B/D) größer (Tangente vom Auge ans Ellipsoid).
+function parallax(Bmm) { return 1 / Math.sqrt(1 - Bmm / EYE_MM); }
+function showMeasPanel(id) {
+  ['meas-cal', 'meas-egg', 'meas-strip'].forEach(p =>
+    document.getElementById(p).classList.toggle('hidden', p !== id));
+}
+
 function openMeasure(id) {
   measureEggId = id;
   const egg = eggs.find(e => e.id === id);
@@ -1790,7 +1871,7 @@ function openMeasure(id) {
   // Layout abwarten, dann Fläche vermessen
   requestAnimationFrame(() => {
     measLayout();
-    pxPerMm = parseFloat(lsGet('em_pxPerMm')) || pxPerMm;
+    pxPerMm = resolvePxPerMm() || pxPerMm;   // ohne Speicher: Sitzungswert
     if (pxPerMm > 0) showEggPanel(); else showCalPanel();
   });
 }
@@ -1816,8 +1897,7 @@ function calBounds() {
   return { minLong, maxLong };
 }
 function showCalPanel() {
-  document.getElementById('meas-cal').classList.remove('hidden');
-  document.getElementById('meas-egg').classList.add('hidden');
+  showMeasPanel('meas-cal');
   const { minLong, maxLong } = calBounds();
   const sl = document.getElementById('cal-slider');
   calPx = minLong + (maxLong - minLong) * (sl.value / 100);
@@ -1846,23 +1926,31 @@ function drawCal() {
 function saveCalibration() {
   if (!(calPx > 0)) return;
   pxPerMm = calPx / CARD_LONG_MM;
-  lsSet('em_pxPerMm', String(pxPerMm));
+  const known = knownPxPerMm();
+  if (known && Math.abs(pxPerMm / known - 1) < 0.01) {
+    pxPerMm = known;      // Karte bestätigt die Gerätedaten
+    lsDel('em_pxManual');
+  } else {
+    lsSet('em_pxPerMm', String(pxPerMm));
+    if (known) lsSet('em_pxManual', '1');
+  }
   showEggPanel();
 }
 function recalibrate() {
-  lsDel('em_pxPerMm');
-  pxPerMm = 0;
+  // Rahmen mit der aktuellen Kalibrierung vorbelegen
+  const { minLong, maxLong } = calBounds();
+  document.getElementById('cal-slider').value =
+    clamp((pxPerMm * CARD_LONG_MM - minLong) / (maxLong - minLong) * 100, 0, 100);
   showCalPanel();
 }
 
 // ── Ei vermessen ──
 function showEggPanel() {
-  document.getElementById('meas-egg').classList.remove('hidden');
-  document.getElementById('meas-cal').classList.add('hidden');
+  showMeasPanel('meas-egg');
   const lEl = document.getElementById('egg-l-slider');
   const bEl = document.getElementById('egg-b-slider');
-  lEl.max = Math.min(75, (measArea.h / pxPerMm) * 0.97).toFixed(0);
-  bEl.max = Math.min(58, (measArea.w / pxPerMm) * 0.97).toFixed(0);
+  lEl.max = Math.min(75, (measArea.h / pxPerMm) * 0.97 / parallax(58)).toFixed(0);
+  bEl.max = Math.min(58, (measArea.w / pxPerMm) * 0.97 / parallax(58)).toFixed(0);
   lEl.value = clamp(measL, +lEl.min, +lEl.max);
   bEl.value = clamp(measB, +bEl.min, +bEl.max);
   onEggMeasSlider();
@@ -1889,29 +1977,52 @@ function onEggMeasSlider() {
   drawEgg();
 }
 function drawEgg() {
-  const H = measArea.h;
-  const wpx = measB * pxPerMm;
-  const lpx = measL * pxPerMm;
-  const topY = H - lpx;
+  const H = measArea.h, cx = measArea.w / 2;
+  const k = parallax(measB) * pxPerMm;
+  const rx = measB / 2 * k, ry = measL / 2 * k;
+  // Mittig in der freien Fläche unter dem Bedienfeld
+  const top = document.querySelector('.meas-panel').getBoundingClientRect().bottom;
+  const cy = Math.min((top + H) / 2, H - 8 - ry);
   document.getElementById('meas-svg').innerHTML = `
-    <path d="M ${wpx.toFixed(1)} ${H.toFixed(1)}
-             A ${wpx.toFixed(1)} ${lpx.toFixed(1)} 0 0 1 0 ${topY.toFixed(1)}
-             L 0 ${H.toFixed(1)} Z"
+    <ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"
       fill="rgba(245,158,11,0.10)" stroke="#f59e0b" stroke-width="1"/>
-    <line x1="${wpx.toFixed(1)}" y1="0" x2="${wpx.toFixed(1)}" y2="${H.toFixed(1)}"
+    <path d="M ${cx.toFixed(1)} ${(cy - ry).toFixed(1)} V ${(cy + ry).toFixed(1)}
+             M ${(cx - rx).toFixed(1)} ${cy.toFixed(1)} H ${(cx + rx).toFixed(1)}"
       stroke="rgba(245,158,11,0.55)" stroke-width="1" stroke-dasharray="6 6"/>
-    <line x1="0" y1="${topY.toFixed(1)}" x2="${measArea.w.toFixed(1)}" y2="${topY.toFixed(1)}"
-      stroke="rgba(245,158,11,0.55)" stroke-width="1" stroke-dasharray="6 6"/>
-    <text x="${(wpx + 8).toFixed(1)}" y="${(H - 12).toFixed(1)}" fill="#f59e0b" font-size="13" font-weight="700">${mm(measB)} mm</text>
-    <text x="8" y="${(topY - 8).toFixed(1)}" fill="#f59e0b" font-size="13" font-weight="700">${mm(measL)} mm</text>
-    <circle cx="0" cy="${H.toFixed(1)}" r="5" fill="#f59e0b"/>
   `;
+}
+
+// ── Umfang per gefaltetem Papierstreifen: B = U / π = 2 · Streifen / π ──
+function showStripPanel() {
+  showMeasPanel('meas-strip');
+  document.getElementById('strip-slider').value = measB * Math.PI / 2;
+  onStripSlider();
+}
+function stripB() { return 2 * parseFloat(document.getElementById('strip-slider').value) / Math.PI; }
+function onStripSlider() {
+  const el = document.getElementById('strip-slider');
+  el.style.setProperty('--val', (el.value - el.min) / (el.max - el.min));
+  document.getElementById('strip-read').textContent =
+    `Streifen ${mm(+el.value)} mm → Breite ${mm(stripB())} mm`;
+  const y0 = measArea.h - 40, y1 = y0 - el.value * pxPerMm;   // Papier liegt flach: kein Blickfehler
+  const x = measArea.w / 2 - 60;
+  document.getElementById('meas-svg').innerHTML = `
+    <rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="120" height="${(y0 - y1).toFixed(1)}"
+      fill="rgba(245,158,11,0.10)"/>
+    <path d="M ${(x - 40).toFixed(1)} ${y0.toFixed(1)} h 200 M ${(x - 40).toFixed(1)} ${y1.toFixed(1)} h 200"
+      stroke="#f59e0b" stroke-width="1"/>
+    <text x="${(x + 126).toFixed(1)}" y="${(y0 - 6).toFixed(1)}" fill="#f59e0b" font-size="13" font-weight="700">Falz</text>
+  `;
+}
+function applyStrip() {
+  measB = clamp(Math.round(stripB() * 10) / 10, 35, 58);
+  showEggPanel();
 }
 function applyMeasure() {
   const egg = eggs.find(e => e.id === measureEggId);
   if (!egg) { closeMeasure(); return; }
-  const L = clamp(Math.round(measL * 2) / 2, 45, 75);   // 0,5-mm-Raster behalten
-  const B = clamp(Math.round(measB * 2) / 2, 35, 58);
+  const L = clamp(Math.round(measL * 10) / 10, 45, 75);
+  const B = clamp(Math.round(measB * 10) / 10, 35, 58);
   egg.eggL = L;
   egg.eggB = B;
   saveEggs();

@@ -9,8 +9,8 @@
   - Kochzeit: `cookSec()` mit `targetTemp()` und persönlichem Faktor `timeCorr`, Kaltstart-Restzeit: `coldStartRemaining()`.
   - Alarm: `onDone()` → `playBeepBurst()` (Web Audio, Square-Welle) + `fireTimer()` wiederholt alle `FIRE_REPEAT_MS`, danach `notify()` über den Service Worker. iOS-Audio-Details siehe `docs/decisions.md`.
   - Speicher: alle `localStorage`-Zugriffe über `lsGet`/`lsSet`/`lsDel` oder in `try/catch`. Schlüssel siehe `docs/decisions.md`.
-  - Höhe: GPS → `api.open-meteo.com/v1/elevation`, sonst manuelle Eingabe.
-  - Ei-Vermessung per Karten-Kalibrierung, siehe `docs/decisions.md`.
+  - Siedepunkt: GPS → Luftdruck (`api.open-meteo.com/v1/forecast`, `surface_pressure`), ersatzweise Höhe (`/v1/elevation`) oder manuelle Eingabe.
+  - Ei-Vermessung (Gerätedaten oder Karten-Kalibrierung, Blickfehler-Korrektur, Papierstreifen), siehe `docs/decisions.md`.
 - `sw.js`: Service Worker. HTML network-first mit Cache-Fallback (nur `res.ok` wird gespeichert), übrige Dateien cache-first. Cache-Name `eiermeister-vN`.
 - `manifest.json`, `icon.svg`: PWA-Metadaten.
 

@@ -50,6 +50,18 @@ Diese Datei dokumentiert technische oder organisatorische Entscheidungen, damit 
 - Auswirkungen: `em_eggs` kann jetzt Dezimal-Maße enthalten (abwärtskompatibel). Feinjustierung pro Nutzer weiterhin über `em_corr`.
 - Nachtrag Vermessung: Kalibrier-Regler `step="0.1"` (vorher 100 Stufen ≈ 3,5 px ≈ 2 % Massefehler je Stufe) plus Feintasten ‹ › (±0,3) bzw. −/+ (±0,5 mm) über `nudge()`; Buttons 44 px mit `touch-action: manipulation` gegen iOS-Doppeltipp-Zoom. Kalibrierfehler wirkt ×3 auf die Masse (L·B²) → wichtigster Hebel ohne Waage.
 
+### Vermessung ohne Blickfehler, Gerätekalibrierung, Papierstreifen, Luftdruck
+- Datum: 2026-12-23
+- Status: angenommen
+- Kontext: Zielgerät iPhone 17 Pro Max. Kein Drucksensor (3D Touch nur 6s bis XS), LiDAR/Barometer/Vibrationsmotor für Web-Apps nicht nutzbar, Web Bluetooth fehlt in Safari. Hauptfehler war der Blickwinkel: Der Ei-Rand liegt B/2 über dem Glas und wirkt aus 30 cm rund 8 % größer (Masse bis ca. +25 %).
+- Entscheidung:
+  - `parallax(B)` = 1/√(1 − B/D) mit `EYE_MM` = 300; Umriss jetzt mittig als ganze Ellipse statt Viertelbogen in der Ecke (dessen Form passte nicht zum Ei-Rand).
+  - `knownPxPerMm()`: 440 × 956 pt bei DPR 3 → 460 ppi → 6,037 px/mm, Vorrang vor alten Karten-Werten. Karte dient der Kontrolle; weicht sie ≥ 1 % ab, gilt sie (`em_pxManual` = '1').
+  - Papierstreifen um die dickste Stelle, einmal gefaltet: B = 2 · Streifen / π (kein Blickfehler; gefaltet passt er auf jedes Display).
+  - `boilingPoint()` nutzt `surface_pressure` von Open-Meteo (Antoine), Aktualisierung beim Zurückkehren nach > 1 h. Manuelle Höhe oder Fehler → bisherige Höhenformel.
+  - Vermessene Maße im 0,1-mm-Raster (vorher 0,5).
+- Auswirkungen: Gemessene Eier werden leichter als vorher, Zeiten kürzer; ein mit alter Messung gelerntes `em_corr` ggf. zurücksetzen. Verglichen mit Waage am echten Gerät: noch offen.
+
 ## Hinweise
 - Nur dauerhafte, wiederverwendbare Entscheidungen eintragen.
 - Keine flüchtigen Chat-Zwischenstände hier speichern.
