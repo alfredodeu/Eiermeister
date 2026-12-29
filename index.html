@@ -1139,7 +1139,7 @@ function setAlt(m, auto) {
 function updateAltTxt() {
   document.getElementById('alt-txt').textContent = pressureHpa
     ? `${altAuto ? altitude + ' m · ' : ''}${Math.round(pressureHpa)} hPa`
-    : `${altitude} m${altAuto ? ' (GPS)' : ''}`;
+    : `${altitude} m (${altAuto ? 'GPS' : manualAlt() ? 'manuell' : 'ohne GPS'})`;
 }
 // Luftdruck auf Standorthöhe (nicht auf Meereshöhe umgerechnet). Fehler sind
 // unkritisch: dann bleibt es beim Siedepunkt aus der Höhe.
