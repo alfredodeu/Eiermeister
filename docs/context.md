@@ -17,13 +17,14 @@
 ## Hosting und Start
 - Live: GitHub Pages, https://alfredodeu.github.io/Eiermeister/ (Repo `alfredodeu/Eiermeister`, Branch `main`). Push auf `main` deployt nach 1–2 Minuten.
 - Es wird von mehreren Rechnern/Sitzungen aus gearbeitet: vor jeder Änderung `git pull`.
-- Lokal: `.claude/launch.json` (Python `http.server`, Port 8082) oder `start.bat` (Port 8081).
+- Lokal: `.claude/launch.json` (Python `http.server`, Port 8082) oder `start.bat` (Port 8081). Beide nur an `127.0.0.1` gebunden, da `http.server` sonst den ganzen Projektordner inkl. `.git` im Netzwerk freigibt; iPhone-Tests daher über die Live-Seite.
 
 ## Wichtige Randbedingungen
 - Unter `alfredodeu.github.io` teilen sich alle Pages-Projekte denselben Origin, also auch Cache-Speicher und `localStorage`. Der Service Worker darf nur Caches mit Präfix `eiermeister-` anfassen, `localStorage`-Schlüssel haben das Präfix `em_`.
 - Browser-APIs können auf dem iPhone fehlen oder werfen (Notification-Konstruktor, `localStorage` bei gesperrten Cookies, Wake Lock). Aufrufe absichern; der Alarm darf nie davon abhängen.
 - Ohne Speicher gelten Einstellungen, Kalibrierung und laufende Kochung nur für die aktuelle Sitzung.
-- Datenschutz: Die GPS-Koordinaten gehen derzeit ungerundet an open-meteo.com.
+- Gespeicherte Daten gelten wegen des geteilten Origins als fremde Eingaben: beim Laden prüfen und begrenzen (`cleanEgg()`, `validTimer()`), bevor sie in `innerHTML` landen.
+- Datenschutz: Die GPS-Koordinaten gehen auf 3 Nachkommastellen gerundet (~100 m) an open-meteo.com. Google Fonts wird noch extern geladen (IP der Besucher geht an Google).
 
 ## Prüfen
 - Keine automatisierten Tests. Prüfung im Browser-Preview, Fehlerfälle per JS simulieren (z. B. `window.Notification` werfen lassen, `localStorage` in einem iframe sperren).

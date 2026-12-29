@@ -1020,20 +1020,22 @@ function mkEgg(id) { return { id, eggL:55, eggB:45, hardness:0.5, tempC:8 }; }
 // ═══════════════════════════════════════
 const SESSION_KEY = 'em_session';
 
+// Gespeicherte Werte begrenzen: der Speicher ist mit anderen github.io-Projekten geteilt
+function cleanEgg(e, id) {
+  const d = mkEgg(id);
+  return {
+    id: d.id,
+    eggL:     clamp(+e.eggL     || d.eggL, 45, 75),
+    eggB:     clamp(+e.eggB     || d.eggB, 35, 58),
+    hardness: clamp(isNaN(+e.hardness) ? d.hardness : +e.hardness, 0, 1),
+    tempC:    clamp(+e.tempC    || d.tempC, 1, 30),
+  };
+}
 function loadEggs() {
   try {
     const arr = JSON.parse(localStorage.getItem('em_eggs'));
     if (Array.isArray(arr) && arr.length >= 1 && arr.length <= 4) {
-      return arr.map((e, i) => {
-        const d = mkEgg(i + 1);
-        return {
-          id: d.id,
-          eggL:     clamp(+e.eggL     || d.eggL, 45, 75),
-          eggB:     clamp(+e.eggB     || d.eggB, 35, 58),
-          hardness: clamp(isNaN(+e.hardness) ? d.hardness : +e.hardness, 0, 1),
-          tempC:    clamp(+e.tempC    || d.tempC, 1, 30),
-        };
-      });
+      return arr.map((e, i) => cleanEgg(e, i + 1));
     }
   } catch (e) {}
   return [mkEgg(1)];
@@ -1058,18 +1060,24 @@ function saveSession() {
     }
   } catch (e) {}
 }
+function validTimer(t) {
+  return !!t && !!t.egg && [1, 2, 3, 4].includes(t.egg.id) &&
+    Number.isFinite(t.total) && t.total >= 0 && t.total <= 7200 &&
+    Number.isFinite(t.started) && t.started <= Date.now() + 7200e3;
+}
 function restoreSession() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (e) {}
   if (!s) return false;
   if (Array.isArray(s.timers) && s.timers.length) {
+    if (s.timers.length > 4 || !s.timers.every(validTimer)) { lsDel(SESSION_KEY); return false; }
     // Verwerfen, wenn alles gestoppt ist oder das letzte Ei seit > 1 h fertig ist
     const lastEnd = Math.max(...s.timers.map(t => t.started + t.total * 1000));
     if (s.timers.every(t => t.stopped) || Date.now() - lastEnd > 3600e3) {
       lsDel(SESSION_KEY); return false;
     }
     timers = s.timers.map(t => ({
-      egg: t.egg, total: t.total, started: t.started,
+      egg: cleanEgg(t.egg, t.egg.id), total: t.total, started: t.started,
       done: !!t.stopped, stopped: !!t.stopped, inserted: t.inserted !== false,
       firedAt: null, beepIntervalId: null
     }));
@@ -1078,7 +1086,7 @@ function restoreSession() {
     toast('Kochung wiederhergestellt – einmal antippen, damit der Alarm klingen kann', 'info');
     return true;
   }
-  if (s.coldStartAt && Date.now() - s.coldStartAt < 3600e3) {
+  if (Number.isFinite(s.coldStartAt) && s.coldStartAt <= Date.now() && Date.now() - s.coldStartAt < 3600e3) {
     coldStartAt = s.coldStartAt;
     requestWakeLock();
     showColdStartScreen();
@@ -1097,9 +1105,10 @@ function fetchGPS() {
   navigator.geolocation.getCurrentPosition(
     pos => {
       if (manualAlt()) return;
-      lastCoords = pos.coords;
+      // Datenschutz: auf 3 Nachkommastellen (~100 m) runden, reicht für Höhe und Luftdruck
+      lastCoords = { latitude: pos.coords.latitude.toFixed(3), longitude: pos.coords.longitude.toFixed(3) };
       fetchPressure();
-      fetch(`https://api.open-meteo.com/v1/elevation?latitude=${pos.coords.latitude}&longitude=${pos.coords.longitude}`)
+      fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lastCoords.latitude}&longitude=${lastCoords.longitude}`)
         .then(r => r.json())
         .then(data => {
           if (manualAlt()) return;   // Handeingabe hat Vorrang vor später GPS-Antwort

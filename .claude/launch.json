@@ -4,7 +4,7 @@
     {
       "name": "Eiermeister",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8082"],
+      "runtimeArgs": ["-m", "http.server", "8082", "--bind", "127.0.0.1"],
       "port": 8082
     }
   ]
