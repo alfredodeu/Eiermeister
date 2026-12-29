@@ -13,6 +13,7 @@
   - Ei-Vermessung (Gerätedaten oder Karten-Kalibrierung, Blickfehler-Korrektur, Papierstreifen), siehe `docs/decisions.md`.
 - `sw.js`: Service Worker. HTML network-first mit Cache-Fallback (nur `res.ok` wird gespeichert), übrige Dateien cache-first. Cache-Name `eiermeister-vN`.
 - `manifest.json`, `icon.svg`: PWA-Metadaten.
+- `fonts/outfit-latin.woff2`: Schrift Outfit (variabel, 400–800, Lizenz `fonts/OFL.txt`). Bei Änderungen an vorgecachten Dateien außer HTML den Cache-Namen in `sw.js` hochzählen.
 
 ## Hosting und Start
 - Live: GitHub Pages, https://alfredodeu.github.io/Eiermeister/ (Repo `alfredodeu/Eiermeister`, Branch `main`). Push auf `main` deployt nach 1–2 Minuten.
@@ -24,7 +25,7 @@
 - Browser-APIs können auf dem iPhone fehlen oder werfen (Notification-Konstruktor, `localStorage` bei gesperrten Cookies, Wake Lock). Aufrufe absichern; der Alarm darf nie davon abhängen.
 - Ohne Speicher gelten Einstellungen, Kalibrierung und laufende Kochung nur für die aktuelle Sitzung.
 - Gespeicherte Daten gelten wegen des geteilten Origins als fremde Eingaben: beim Laden prüfen und begrenzen (`cleanEgg()`, `validTimer()`), bevor sie in `innerHTML` landen.
-- Datenschutz: Die GPS-Koordinaten gehen auf 3 Nachkommastellen gerundet (~100 m) an open-meteo.com. Google Fonts wird noch extern geladen (IP der Besucher geht an Google).
+- Datenschutz: Die GPS-Koordinaten gehen auf 3 Nachkommastellen gerundet (~100 m) an open-meteo.com. Sonst keine externen Aufrufe.
 
 ## Prüfen
 - Keine automatisierten Tests. Prüfung im Browser-Preview, Fehlerfälle per JS simulieren (z. B. `window.Notification` werfen lassen, `localStorage` in einem iframe sperren).

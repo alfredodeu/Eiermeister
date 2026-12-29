@@ -1,5 +1,5 @@
-const CACHE = 'eiermeister-v4';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
+const CACHE = 'eiermeister-v5';
+const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './fonts/outfit-latin.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
