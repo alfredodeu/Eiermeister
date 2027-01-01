@@ -522,10 +522,10 @@
     }
     .meas-trigger:active { background: var(--em-card-hover); }
 
-    /* ── Größen-Schnellauswahl S/M/L/XL ── */
-    .size-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+    /* ── Größen-Schnellauswahl S/M/L/XL/Wachtel ── */
+    .size-presets { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 6px; margin-top: 10px; }
     .size-btn {
-      padding: 8px 0; border-radius: 10px;
+      padding: 8px 6px; border-radius: 10px;
       border: 1px solid var(--em-border);
       background: var(--em-card-bg); color: var(--em-text-muted);
       font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer;
@@ -747,6 +747,10 @@
       Ei ins kalte Wasser legen und gemeinsam aufkochen. Die App misst die Zeit, sobald große Blasen aufsteigen.
     </div>
 
+    <div class="method-hint" id="quail-hint" style="display:none">
+      🐦 Wachteleier besser ins kochende Wasser einlegen: Beim Kaltstart bleibt nach dem Aufkochen oft nur rund eine Minute, das wird ungenau.
+    </div>
+
     <div class="eggs-container" id="eggs-container"></div>
 
     <label class="sync-row" id="sync-row" style="display:none">
@@ -901,6 +905,13 @@ function eggMass(Lmm, Bmm) {
   const vol = (4/3) * Math.PI * a * b * b;
   return vol * 1.032e-3;
 }
+// Wachteleier (ca. 11 g) haben eigene Maßgrenzen; erkannt an der Länge, die
+// beiden Bereiche überschneiden sich nicht.
+const DIM_HEN   = { Lmin: 45, Lmax: 75, Bmin: 35, Bmax: 58 };
+const DIM_QUAIL = { Lmin: 27, Lmax: 40, Bmin: 20, Bmax: 32 };
+const QUAIL_FACTOR = 1.15;   // Formel liegt bei 11 g rund 15 % unter Küchen-Richtwerten
+function isQuail(Lmm)   { return Lmm < DIM_HEN.Lmin; }
+function dimLimits(Lmm) { return isQuail(Lmm) ? DIM_QUAIL : DIM_HEN; }
 // Siedepunkt aus aktuellem Luftdruck (Antoine-Gleichung), sonst aus der Höhe
 function boilingPoint(altM) {
   if (pressureHpa) return 1730.63 / (8.07131 - Math.log10(pressureHpa * 0.750062)) - 233.426;
@@ -926,7 +937,8 @@ function cookSec(Lmm, Bmm, hardness, tempC, altM) {
   const Ty  = targetTemp(hardness);
   const factor = Math.pow(M, 2/3) * c * Math.pow(rho, 1/3) /
                  (Math.PI**2 * K * Math.pow(4*Math.PI/3, 2/3));
-  return Math.max(60, factor * Math.log(0.76 * (Tw - tempC) / (Tw - Ty))) * timeCorr;
+  return Math.max(60, factor * Math.log(0.76 * (Tw - tempC) / (Tw - Ty))) *
+         (isQuail(Lmm) ? QUAIL_FACTOR : timeCorr);   // persönliche Korrektur nur für Hühnereier
 }
 
 const WATER_START_C = 12;   // typische Leitungswasser-Temperatur
@@ -1005,6 +1017,7 @@ const SIZE_PRESETS = [
   { k: 'M',  g: 58 },
   { k: 'L',  g: 68 },
   { k: 'XL', g: 76 },
+  { k: 'Wachtel', g: 11 },
 ].map(p => ({ ...p, ...dimsFromMass(p.g) }));
 
 // Display-Vermessung
@@ -1017,6 +1030,7 @@ let measArea = { w: 0, h: 0 };
 let calPx    = 0;   // aktuelle Karten-Langseite in CSS-px
 let measL    = 55;  // aktuell eingestellte Ei-Länge in mm
 let measB    = 45;  // aktuell eingestellte Ei-Breite in mm
+let measLim  = DIM_HEN;   // Maßgrenzen des gerade vermessenen Eis
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -1030,10 +1044,11 @@ const SESSION_KEY = 'em_session';
 // Gespeicherte Werte begrenzen: der Speicher ist mit anderen github.io-Projekten geteilt
 function cleanEgg(e, id) {
   const d = mkEgg(id);
+  const L = +e.eggL || d.eggL, lim = dimLimits(L);
   return {
     id: d.id,
-    eggL:     clamp(+e.eggL     || d.eggL, 45, 75),
-    eggB:     clamp(+e.eggB     || d.eggB, 35, 58),
+    eggL:     clamp(L, lim.Lmin, lim.Lmax),
+    eggB:     clamp(+e.eggB     || d.eggB, lim.Bmin, lim.Bmax),
     hardness: clamp(isNaN(+e.hardness) ? d.hardness : +e.hardness, 0, 1),
     tempC:    clamp(+e.tempC    || d.tempC, 1, 30),
   };
@@ -1166,6 +1181,7 @@ document.addEventListener('visibilitychange', () => {
 // ═══════════════════════════════════════
 function eggRx(eggB) { return 30 + ((eggB - 35) / 23) * 18; }  // 30–48
 function eggRy(eggL) { return 50 + ((eggL - 45) / 30) * 20; }  // 50–70
+function yolkR(rx)   { return Math.min(19, rx * 0.64); }          // kleiner nur bei Wachteleiern
 
 function yolkColor(h) {
   if (h < 0.25) return '#ff5520';   // flüssig, orange-rot
@@ -1185,7 +1201,7 @@ function updateEggVisual(egg) {
   const yolk  = document.getElementById(`eg-yolk-${egg.id}`);
   if (white) { white.setAttribute('rx', rx.toFixed(1)); white.setAttribute('ry', ry.toFixed(1)); }
   if (glow)  { glow.setAttribute('rx', (rx+7).toFixed(1)); glow.setAttribute('ry', (ry+7).toFixed(1)); glow.setAttribute('fill', glowColor(egg.tempC)); }
-  if (yolk)  yolk.setAttribute('fill', yolkColor(egg.hardness));
+  if (yolk)  { yolk.setAttribute('fill', yolkColor(egg.hardness)); yolk.setAttribute('r', yolkR(rx).toFixed(1)); }
 }
 
 // ═══════════════════════════════════════
@@ -1222,6 +1238,7 @@ function renderEggs() {
 function buildCard(egg) {
   const sec = cookSec(egg.eggL, egg.eggB, egg.hardness, egg.tempC, altitude);
   const rx = eggRx(egg.eggB), ry = eggRy(egg.eggL);
+  const lim = dimLimits(egg.eggL), rangeL = lim.Lmax - lim.Lmin, rangeB = lim.Bmax - lim.Bmin;
   const d = document.createElement('div');
   d.className = 'egg-card';
   d.id = `ecard-${egg.id}`;
@@ -1239,7 +1256,7 @@ function buildCard(egg) {
             <span>Ei-Größe</span>
             <label class="mass-badge" title="Gewicht eingeben (Küchenwaage) – am genauesten">⚖️
               <input class="mass-input" id="mass-${egg.id}" type="number" inputmode="numeric"
-                min="35" max="95" step="1" aria-label="Gewicht Ei ${egg.id} in Gramm"
+                min="6" max="95" step="1" aria-label="Gewicht Ei ${egg.id} in Gramm"
                 value="${Math.round(eggMass(egg.eggL,egg.eggB))}"
                 onfocus="this.select()" onchange="onMassInput(${egg.id},this)"> g</label>
           </div>
@@ -1250,10 +1267,10 @@ function buildCard(egg) {
               </div>
               <div class="hardness-wrap">
                 <input type="range" class="hardness-slider" aria-label="Länge"
-                  id="slL-${egg.id}" min="45" max="75" step="0.5" value="${egg.eggL}"
-                  style="--val:${((egg.eggL-45)/30).toFixed(3)}"
-                  oninput="onDimSlider(${egg.id},'eggL',this,45,30)">
-                <div class="hardness-labels"><span>45</span><span>75 mm</span></div>
+                  id="slL-${egg.id}" min="${lim.Lmin}" max="${lim.Lmax}" step="0.5" value="${egg.eggL}"
+                  style="--val:${((egg.eggL-lim.Lmin)/rangeL).toFixed(3)}"
+                  oninput="onDimSlider(${egg.id},'eggL',this,${lim.Lmin},${rangeL})">
+                <div class="hardness-labels"><span>${lim.Lmin}</span><span>${lim.Lmax} mm</span></div>
               </div>
             </div>
             <div>
@@ -1262,10 +1279,10 @@ function buildCard(egg) {
               </div>
               <div class="hardness-wrap">
                 <input type="range" class="hardness-slider" aria-label="Breite"
-                  id="slB-${egg.id}" min="35" max="58" step="0.5" value="${egg.eggB}"
-                  style="--val:${((egg.eggB-35)/23).toFixed(3)}"
-                  oninput="onDimSlider(${egg.id},'eggB',this,35,23)">
-                <div class="hardness-labels"><span>35</span><span>58 mm</span></div>
+                  id="slB-${egg.id}" min="${lim.Bmin}" max="${lim.Bmax}" step="0.5" value="${egg.eggB}"
+                  style="--val:${((egg.eggB-lim.Bmin)/rangeB).toFixed(3)}"
+                  oninput="onDimSlider(${egg.id},'eggB',this,${lim.Bmin},${rangeB})">
+                <div class="hardness-labels"><span>${lim.Bmin}</span><span>${lim.Bmax} mm</span></div>
               </div>
             </div>
           </div>
@@ -1326,7 +1343,7 @@ function buildCard(egg) {
               rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"
               fill="rgba(255,255,250,0.92)"/>
             <circle id="eg-yolk-${egg.id}"
-              cx="60" cy="98" r="19"
+              cx="60" cy="98" r="${yolkR(rx).toFixed(1)}"
               fill="${yolkColor(egg.hardness)}"/>
           </svg>
         </div>
@@ -1362,9 +1379,11 @@ function onMassInput(id, el) {
   const g = parseFloat(String(el.value).replace(',', '.'));
   if (!egg) return;
   if (isNaN(g)) { el.value = Math.round(eggMass(egg.eggL, egg.eggB)); return; }
-  const d = dimsFromMass(clamp(g, 35, 95));
-  egg.eggL = clamp(d.L, 45, 75);
-  egg.eggB = clamp(d.B, 35, 58);
+  // Unter 25 g ist es ein Wachtelei
+  const d = dimsFromMass(g < 25 ? clamp(g, 6, 20) : clamp(g, 35, 95));
+  const lim = dimLimits(d.L);
+  egg.eggL = clamp(d.L, lim.Lmin, lim.Lmax);
+  egg.eggB = clamp(d.B, lim.Bmin, lim.Bmax);
   saveEggs();
   renderEggs();
 }
@@ -1389,6 +1408,8 @@ function updateSyncRow() {
   const show = method === 'einlegen' && eggs.length > 1;
   document.getElementById('sync-row').style.display = show ? 'flex' : 'none';
   document.getElementById('sync-chk').checked = syncFinish;
+  document.getElementById('quail-hint').style.display =
+    method === 'kaltstart' && eggs.some(e => isQuail(e.eggL)) ? 'block' : 'none';
 }
 function updateCorrNote() {
   const el = document.getElementById('corr-note');
@@ -1697,7 +1718,8 @@ function stopEgg(timerIdx) {
   markStoppedUI(timerIdx);
   saveSession();
   toast(`Ei ${t.egg.id}: jetzt kalt abschrecken 🧊`, 'info');
-  // Rückmeldung → persönlicher Korrekturfaktor
+  // Rückmeldung → persönlicher Korrekturfaktor (gilt nicht für Wachteleier)
+  if (isQuail(t.egg.eggL)) return;
   const info = document.querySelector(`#tc-${timerIdx} .timer-info`);
   if (info) {
     const fb = document.createElement('div');
@@ -1882,7 +1904,11 @@ function showMeasPanel(id) {
 function openMeasure(id) {
   measureEggId = id;
   const egg = eggs.find(e => e.id === id);
-  if (egg) { measL = clamp(egg.eggL, 45, 75); measB = clamp(egg.eggB, 35, 58); }
+  if (egg) {
+    measLim = dimLimits(egg.eggL);
+    measL = clamp(egg.eggL, measLim.Lmin, measLim.Lmax);
+    measB = clamp(egg.eggB, measLim.Bmin, measLim.Bmax);
+  }
   document.getElementById('measure').classList.remove('hidden');
   // Layout abwarten, dann Fläche vermessen
   requestAnimationFrame(() => {
@@ -1965,8 +1991,10 @@ function showEggPanel() {
   showMeasPanel('meas-egg');
   const lEl = document.getElementById('egg-l-slider');
   const bEl = document.getElementById('egg-b-slider');
-  lEl.max = Math.min(75, (measArea.h / pxPerMm) * 0.97 / parallax(58)).toFixed(0);
-  bEl.max = Math.min(58, (measArea.w / pxPerMm) * 0.97 / parallax(58)).toFixed(0);
+  lEl.min = measLim.Lmin;
+  bEl.min = measLim.Bmin;
+  lEl.max = Math.min(measLim.Lmax, (measArea.h / pxPerMm) * 0.97 / parallax(measLim.Bmax)).toFixed(0);
+  bEl.max = Math.min(measLim.Bmax, (measArea.w / pxPerMm) * 0.97 / parallax(measLim.Bmax)).toFixed(0);
   lEl.value = clamp(measL, +lEl.min, +lEl.max);
   bEl.value = clamp(measB, +bEl.min, +bEl.max);
   onEggMeasSlider();
@@ -2011,7 +2039,10 @@ function drawEgg() {
 // ── Umfang per gefaltetem Papierstreifen: B = U / π = 2 · Streifen / π ──
 function showStripPanel() {
   showMeasPanel('meas-strip');
-  document.getElementById('strip-slider').value = measB * Math.PI / 2;
+  const el = document.getElementById('strip-slider');
+  el.min = Math.round(measLim.Bmin * Math.PI / 2);
+  el.max = Math.round(measLim.Bmax * Math.PI / 2);
+  el.value = measB * Math.PI / 2;
   onStripSlider();
 }
 function stripB() { return 2 * parseFloat(document.getElementById('strip-slider').value) / Math.PI; }
@@ -2031,14 +2062,14 @@ function onStripSlider() {
   `;
 }
 function applyStrip() {
-  measB = clamp(Math.round(stripB() * 10) / 10, 35, 58);
+  measB = clamp(Math.round(stripB() * 10) / 10, measLim.Bmin, measLim.Bmax);
   showEggPanel();
 }
 function applyMeasure() {
   const egg = eggs.find(e => e.id === measureEggId);
   if (!egg) { closeMeasure(); return; }
-  const L = clamp(Math.round(measL * 10) / 10, 45, 75);
-  const B = clamp(Math.round(measB * 10) / 10, 35, 58);
+  const L = clamp(Math.round(measL * 10) / 10, measLim.Lmin, measLim.Lmax);
+  const B = clamp(Math.round(measB * 10) / 10, measLim.Bmin, measLim.Bmax);
   egg.eggL = L;
   egg.eggB = B;
   saveEggs();

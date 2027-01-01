@@ -62,6 +62,17 @@ Diese Datei dokumentiert technische oder organisatorische Entscheidungen, damit 
   - Vermessene Maße im 0,1-mm-Raster (vorher 0,5).
 - Auswirkungen: Gemessene Eier werden leichter als vorher, Zeiten kürzer; ein mit alter Messung gelerntes `em_corr` ggf. zurücksetzen. Verglichen mit Waage am echten Gerät: noch offen.
 
+### Wachteleier
+- Datum: 2027-01-01
+- Status: angenommen
+- Kontext: Maßgrenzen waren fest auf Hühnereier ausgelegt (min. 45 × 35 mm); Wachteleier (ca. 11 g, 32 × 25 mm) wurden auf das Minimum hochgesetzt und damit viel zu lang gekocht.
+- Entscheidung:
+  - Eigene Grenzen `DIM_QUAIL` (27–40 × 20–32 mm, 6–20 g) neben `DIM_HEN`. Die Eiart wird nicht gespeichert, sondern aus der Länge abgeleitet (`isQuail()`: L < 45 mm). Gewicht < 25 g ⇒ Wachtelei.
+  - `QUAIL_FACTOR` = 1,15 in `cookSec()` → 11 g, 8 °C ≈ 2:11 / 2:46 / 3:49.
+  - `em_corr` gilt nur für Hühnereier; bei Wachteleiern keine Rückmeldeknöpfe. Kaltstart zeigt einen Hinweis.
+- Begründung: Speicherformat von `em_eggs`/`em_session` bleibt gleich; Regler für Hühnereier bleiben so fein wie vorher.
+- Auswirkungen: Der Faktor beruht auf Küchen-Richtwerten, nicht auf Messungen; nach Probekochen ggf. anpassen. Maße zwischen 40 und 45 mm sind nicht einstellbar.
+
 ## Hinweise
 - Nur dauerhafte, wiederverwendbare Entscheidungen eintragen.
 - Keine flüchtigen Chat-Zwischenstände hier speichern.
